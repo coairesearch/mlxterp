@@ -26,10 +26,7 @@ def test_attention_weights_captured():
         pass
 
     # Check that attention weights are captured
-    attention_weight_keys = [
-        k for k in trace.activations.keys()
-        if ".attention_weights" in k
-    ]
+    attention_weight_keys = [k for k in trace.activations.keys() if ".attention_weights" in k]
 
     print(f"  Found {len(attention_weight_keys)} attention weight activations")
 
@@ -40,7 +37,6 @@ def test_attention_weights_captured():
         print(f"  {key}")
 
     print("PASSED: Attention weights are captured!")
-    return True
 
 
 def test_attention_weights_shape():
@@ -81,7 +77,6 @@ def test_attention_weights_shape():
     assert weights.shape[3] == seq_len, f"Key seq_len should be {seq_len}, got {weights.shape[3]}"
 
     print("PASSED: Attention weights shape is correct!")
-    return True
 
 
 def test_attention_weights_sum_to_one():
@@ -126,7 +121,6 @@ def test_attention_weights_sum_to_one():
     assert np.allclose(row_sums_np, 1.0, atol=1e-5), "Attention weights don't sum to 1!"
 
     print("PASSED: Attention weights properly normalized!")
-    return True
 
 
 def test_attention_weights_causal_mask():
@@ -176,7 +170,6 @@ def test_attention_weights_causal_mask():
     assert violations == 0, f"Found {violations} causal mask violations!"
 
     print("PASSED: Causal mask is respected!")
-    return True
 
 
 def test_attention_weights_multiple_layers():
@@ -209,11 +202,11 @@ def test_attention_weights_multiple_layers():
     print(f"  Total layers: {num_layers}")
     print(f"  Layers with attention weights: {layers_with_weights}")
 
-    assert layers_with_weights == num_layers, \
-        f"Expected {num_layers} layers with attention weights, got {layers_with_weights}"
+    assert (
+        layers_with_weights == num_layers
+    ), f"Expected {num_layers} layers with attention weights, got {layers_with_weights}"
 
     print("PASSED: All layers have attention weights!")
-    return True
 
 
 def test_attention_weights_not_nan_inf():
@@ -253,7 +246,6 @@ def test_attention_weights_not_nan_inf():
     assert len(issues) == 0, f"Found {len(issues)} attention weights with NaN/Inf"
 
     print("PASSED: No NaN/Inf in attention weights!")
-    return True
 
 
 def test_attention_weights_range():
@@ -282,7 +274,6 @@ def test_attention_weights_range():
             assert max_val <= 1.0 + 1e-5, f"{key}: max value {max_val} > 1"
 
     print("PASSED: Attention weights in valid range [0, 1]!")
-    return True
 
 
 if __name__ == "__main__":
@@ -312,6 +303,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 
