@@ -18,13 +18,14 @@ from pathlib import Path
 from mlxterp import InterpretableModel, TunedLens
 from mlxterp.tuned_lens import train_tuned_lens, kl_divergence
 
-
 # ============================================================================
 # Mock Models for Testing
 # ============================================================================
 
+
 class MockTransformerBlock(nn.Module):
     """A simple transformer block for testing."""
+
     def __init__(self, dim=64):
         super().__init__()
         self.self_attn = MockAttention(dim)
@@ -38,6 +39,7 @@ class MockTransformerBlock(nn.Module):
 
 class MockAttention(nn.Module):
     """Mock attention for testing."""
+
     def __init__(self, dim=64):
         super().__init__()
         self.q_proj = nn.Linear(dim, dim)
@@ -51,6 +53,7 @@ class MockAttention(nn.Module):
 
 class MockModel(nn.Module):
     """Mock model with standard structure."""
+
     def __init__(self, vocab_size=1000, dim=64, n_layers=4):
         super().__init__()
         self.embed_tokens = nn.Embedding(vocab_size, dim)
@@ -68,13 +71,16 @@ class MockModel(nn.Module):
 
 class MockTokenizer:
     """Simple mock tokenizer for testing."""
+
     def __init__(self, vocab_size=1000):
         self.vocab_size = vocab_size
 
     def encode(self, text, **kwargs):
         if isinstance(text, mx.array):
             return text.tolist() if text.ndim == 1 else text[0].tolist()
-        return list(range(len(text.split()) + 1))
+        # ids must stay below vocab_size: MLX does not bounds-check embedding
+        # lookups, so out-of-range ids read arbitrary memory (NaN/inf values)
+        return [i % self.vocab_size for i in range(len(text.split()) + 1)]
 
     def decode(self, ids, **kwargs):
         return " ".join([f"token_{i}" for i in ids])
@@ -83,6 +89,7 @@ class MockTokenizer:
 # ============================================================================
 # TunedLens Class Tests
 # ============================================================================
+
 
 class TestTunedLensInit:
     """Test TunedLens initialization."""
@@ -175,6 +182,20 @@ class TestTunedLensForward:
 class TestTunedLensSaveLoad:
     """Test TunedLens save/load functionality."""
 
+    def test_load_is_not_affected_by_later_file_changes(self):
+        """mx.load is lazy; load() must read the file before returning."""
+        first = TunedLens(num_layers=2, hidden_dim=8)
+        first.translators[0].weight = mx.eye(8) * 2.0
+        second = TunedLens(num_layers=2, hidden_dim=8)
+        second.translators[0].weight = mx.eye(8) * 3.0
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = str(Path(tmpdir) / "lens")
+            first.save(path)
+            loaded = TunedLens.load(path)
+            second.save(path)  # overwrite before the loaded weights are used
+            assert mx.array_equal(loaded.translators[0].weight, mx.eye(8) * 2.0)
+
     def test_save_and_load(self):
         """Test saving and loading tuned lens."""
         tuned_lens = TunedLens(num_layers=4, hidden_dim=64)
@@ -201,14 +222,8 @@ class TestTunedLensSaveLoad:
             assert loaded.hidden_dim == 64
 
             # Verify weights
-            assert mx.allclose(
-                loaded.translators[0].weight,
-                mx.eye(64) * 2.0
-            ).item()
-            assert mx.allclose(
-                loaded.translators[0].bias,
-                mx.ones((64,))
-            ).item()
+            assert mx.allclose(loaded.translators[0].weight, mx.eye(64) * 2.0).item()
+            assert mx.allclose(loaded.translators[0].bias, mx.ones((64,))).item()
 
     def test_load_preserves_functionality(self):
         """Test that loaded model works correctly."""
@@ -230,6 +245,7 @@ class TestTunedLensSaveLoad:
 # ============================================================================
 # KL Divergence Tests
 # ============================================================================
+
 
 def log_softmax(x, axis=-1):
     """Compute log softmax (MLX doesn't have this built-in)."""
@@ -266,6 +282,7 @@ class TestKLDivergence:
 # ============================================================================
 # Integration Tests with InterpretableModel
 # ============================================================================
+
 
 class TestTunedLensIntegration:
     """Test TunedLens integration with InterpretableModel."""
@@ -421,6 +438,7 @@ class TestTunedLensEdgeCases:
 # Training Tests
 # ============================================================================
 
+
 class TestTrainTunedLens:
     """Test train_tuned_lens function."""
 
@@ -488,6 +506,11 @@ class TestTrainTunedLens:
         # Force evaluation of all weights before checking
         for translator in tuned_lens.translators:
             mx.eval(translator.weight, translator.bias)
+
+        # NaN weights would compare as "no change" below (max(0.0, nan) == 0.0)
+        for translator in tuned_lens.translators:
+            assert mx.all(mx.isfinite(translator.weight)).item()
+            assert mx.all(mx.isfinite(translator.bias)).item()
 
         # After training, at least one translator should differ from identity
         max_weight_diff = 0.0
@@ -578,17 +601,20 @@ class TestTrainTunedLens:
 # Export Tests
 # ============================================================================
 
+
 class TestExports:
     """Test that all expected classes are exported."""
 
     def test_tuned_lens_exported(self):
         """Test TunedLens is exported from mlxterp."""
         from mlxterp import TunedLens
+
         assert TunedLens is not None
 
     def test_train_tuned_lens_exported(self):
         """Test train_tuned_lens is exported from mlxterp."""
         from mlxterp import train_tuned_lens
+
         assert train_tuned_lens is not None
 
 

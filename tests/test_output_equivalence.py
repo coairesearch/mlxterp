@@ -49,7 +49,6 @@ def test_simple_prompt_equivalence():
     assert float(diff) < 1e-5, f"Outputs differ by {float(diff)}"
 
     print("PASSED: Outputs are equivalent!")
-    return True
 
 
 def test_various_prompts_equivalence():
@@ -95,7 +94,6 @@ def test_various_prompts_equivalence():
 
     assert all_passed, "Some prompts have output differences"
     print("PASSED: All prompts produce equivalent outputs!")
-    return True
 
 
 def test_string_vs_token_input_equivalence():
@@ -131,7 +129,6 @@ def test_string_vs_token_input_equivalence():
 
     assert float(diff) < 1e-5, f"Outputs differ by {float(diff)}"
     print("PASSED: String and token inputs produce equivalent outputs!")
-    return True
 
 
 def test_argmax_equivalence():
@@ -176,7 +173,6 @@ def test_argmax_equivalence():
 
     assert all_passed, "Predicted tokens differ"
     print("PASSED: Argmax predictions are identical!")
-    return True
 
 
 def test_multiple_traces_consistency():
@@ -211,7 +207,6 @@ def test_multiple_traces_consistency():
 
     assert all_same, "Multiple traces produced different outputs"
     print("PASSED: Multiple traces are consistent!")
-    return True
 
 
 if __name__ == "__main__":
@@ -239,6 +234,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 
