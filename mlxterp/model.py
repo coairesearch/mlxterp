@@ -12,9 +12,10 @@ from .core import Trace, ModuleProxy, LayerListProxy, ModuleResolver
 from .tokenization import TokenizerMixin
 from .analysis import AnalysisMixin
 from .sae_mixin import SAEMixin
+from .standardized import RenameConfig, StandardizedMixin
 
 
-class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
+class InterpretableModel(StandardizedMixin, TokenizerMixin, AnalysisMixin, SAEMixin):
     """
     Wraps any MLX model to provide interpretability features.
 
@@ -49,6 +50,8 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         embedding_path: Optional[str] = None,
         norm_path: Optional[str] = None,
         lm_head_path: Optional[str] = None,
+        rename_config: Optional[RenameConfig] = None,
+        check_renaming: bool = True,
     ):
         """
         Initialize an InterpretableModel.
@@ -64,15 +67,27 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
                        Used in logit_lens for projecting intermediate activations.
             lm_head_path: Override path for output projection layer (e.g., "my_lm_head").
                           If not found, falls back to weight-tied embedding.
+            rename_config: Overrides for the standardized (nnterp) names, e.g.
+                RenameConfig(attn_name="my_attention"). Its layers_name,
+                ln_final_name and lm_head_name take precedence over
+                layer_attr, norm_path and lm_head_path.
+            check_renaming: Validate the standardized names with one short
+                forward pass at load time (as nnterp does). Raises if tracing
+                changes the model output; warns on other inconsistencies.
 
         Raises:
             ValueError: If model is a string but cannot be loaded
             AttributeError: If layer_attr doesn't exist on the model
         """
+        if rename_config is not None:
+            layer_attr = rename_config.layers_name or layer_attr
+            norm_path = rename_config.ln_final_name or norm_path
+            lm_head_path = rename_config.lm_head_name or lm_head_path
         # Initialize tokenizer before model loading (needed by _load_model)
         self.tokenizer = tokenizer
 
         # Handle model loading
+        self.name_or_path = model if isinstance(model, str) else None
         if isinstance(model, str):
             self.model = self._load_model(model)
             # If tokenizer not provided, try to load it with the model
@@ -97,6 +112,14 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
             lm_head_path=lm_head_path,
         )
 
+        # standardized (nnterp) names and their load-time validation
+        self._init_standardized(rename_config)
+        self.renaming_report = None
+        if check_renaming:
+            from .validation import check_model_renaming
+
+            self.renaming_report = check_model_renaming(self)
+
     def _load_model(self, model_name: str) -> nn.Module:
         """
         Load a model from a name or path.
@@ -119,13 +142,16 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         # Try mlx_lm
         try:
             from mlx_lm import load
+
             model, tokenizer_obj = load(model_name)
             # Store tokenizer if we loaded one
             if self.tokenizer is None:
                 self.tokenizer = tokenizer_obj
             return model
         except ImportError as e:
-            errors.append("mlx-lm not installed. Install with: uv add mlx-lm (or pip install mlx-lm)")
+            errors.append(
+                "mlx-lm not installed. Install with: uv add mlx-lm (or pip install mlx-lm)"
+            )
         except Exception as e:
             errors.append(f"mlx-lm failed to load model: {str(e)}")
 
@@ -138,7 +164,9 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         error_msg += "Tried the following strategies:\n"
         for i, err in enumerate(errors, 1):
             error_msg += f"  {i}. {err}\n"
-        error_msg += "\nAlternatively, load the model manually and pass it to InterpretableModel(model)."
+        error_msg += (
+            "\nAlternatively, load the model manually and pass it to InterpretableModel(model)."
+        )
 
         raise ValueError(error_msg)
 
@@ -146,6 +174,7 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         """Try to load a tokenizer for the model"""
         try:
             from transformers import AutoTokenizer
+
             return AutoTokenizer.from_pretrained(model_name)
         except:
             return None
@@ -168,7 +197,7 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         for path in layer_paths:
             try:
                 obj = self.model
-                parts = path.split('.')
+                parts = path.split(".")
                 for part in parts:
                     obj = getattr(obj, part)
                 layers = obj
@@ -189,9 +218,9 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
                 list(layers),
                 base_name=self._layer_attr,
                 model_ref=self.model,
-                attr_path=actual_path
+                attr_path=actual_path,
             )
-        elif hasattr(layers, '__getitem__'):
+        elif hasattr(layers, "__getitem__"):
             # It's something with __getitem__ (like nn.Sequential)
             # Convert to list
             layer_list = []
@@ -204,27 +233,28 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
                     break
 
             self.layers = LayerListProxy(
-                layer_list,
-                base_name=self._layer_attr,
-                model_ref=self.model,
-                attr_path=actual_path
+                layer_list, base_name=self._layer_attr, model_ref=self.model, attr_path=actual_path
             )
         else:
-            raise AttributeError(
-                f"Model's '{self._layer_attr}' attribute is not iterable"
-            )
+            raise AttributeError(f"Model's '{self._layer_attr}' attribute is not iterable")
 
     def trace(
         self,
         inputs: Union[str, List[str], mx.array, List[int]],
         interventions: Optional[Dict[str, Callable]] = None,
+        cache: bool = True,
     ) -> Trace:
         """
         Create a tracing context for the model.
 
+        The forward pass runs interleaved with the ``with`` block (nnsight
+        semantics): module values can be read and assigned while the model
+        runs, in the order the model computes them.
+
         Usage:
             with model.trace("Hello world") as t:
-                output = model.layers[3].attn.output.save()
+                output = model.layers[3].self_attn.output.save()
+                model.layers[5].output = model.layers[5].output * 0.0
 
             # After context exits, access saved values
             print(t.saved_values)
@@ -236,7 +266,10 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
                 - mx.array: Token array
                 - List[int]: Token list
             interventions: Optional dict mapping module names to intervention functions
-                Example: {"layers.3.attn": lambda x: x * 0.5}
+                Example: {"layers.3.self_attn": lambda x: x * 0.5}
+            cache: Record every module output in ``trace.activations``
+                (default). ``cache=False`` keeps only the values the body
+                accesses, which needs much less memory.
 
         Returns:
             Trace context manager
@@ -247,7 +280,95 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
             tokenizer=self.tokenizer,
             interventions=interventions,
             interpretable_model=self,
+            cache=cache,
         )
+
+    def generate(
+        self,
+        inputs: Union[str, List[str], mx.array, List[int]],
+        max_new_tokens: int = 20,
+        do_sample: bool = False,
+        temperature: float = 1.0,
+        top_p: float = 1.0,
+        top_k: int = 0,
+        seed: Optional[int] = None,
+        eos_token_id: Union[int, List[int], None, str] = "default",
+        interventions: Optional[Dict] = None,
+        cache: bool = True,
+    ) -> "GenerateTrace":
+        """
+        Generate text with a KV cache, traced like ``model.trace`` (nnsight's ``generate``).
+
+        Usage:
+            with model.generate("The Eiffel Tower is in", max_new_tokens=10) as tracer:
+                model.layers_output[4][:, 3] = h        # step 0: the prompt pass
+                for step in tracer.iter[1:3]:           # steps 1 and 2
+                    model.steer(layers=6, steering_vector=v, token_positions=-1)
+            tracer.result                               # prompt plus new tokens
+
+        Body code outside a loop talks to step 0 (the prompt pass);
+        ``tracer.iter[...]``, ``tracer.all()`` and ``tracer.next()`` select
+        later steps, which have one token each. Position arguments
+        (``steer(token_positions=)``, ``tracer.positions``) are absolute
+        positions in the whole text. See docs/generation.md.
+
+        Args:
+            inputs: Prompt(s) as text or token ids; prompts of a batch must
+                have the same number of tokens.
+            max_new_tokens: Number of tokens to generate.
+            do_sample: Sample instead of greedy decoding (needs ``seed``).
+            temperature, top_p, top_k: Sampling parameters (HuggingFace order:
+                temperature, then top-k, then top-p). ``top_k=0`` and
+                ``top_p=1.0`` turn the filters off; ``temperature=0`` is greedy.
+            seed: Seed for sampling; every step uses its own key split from it.
+            eos_token_id: Token id(s) that end a sequence; "default" takes them
+                from the tokenizer, None never stops early. Finished sequences
+                are filled with the pad token until all are finished.
+            interventions: As in ``model.trace``; applied at every step.
+            cache: Record every module output (default), joined over the
+                whole text in ``tracer.activations``.
+
+        Returns:
+            GenerateTrace context manager
+        """
+        from .core.generate import GenerateTrace
+
+        if eos_token_id == "default":
+            eos_token_id = None
+            if self.tokenizer is not None:
+                ids = getattr(self.tokenizer, "eos_token_ids", None)
+                if ids:
+                    eos_token_id = sorted(ids)
+                else:
+                    eos_token_id = getattr(self.tokenizer, "eos_token_id", None)
+        pad_token_id = None
+        if self.tokenizer is not None:
+            pad_token_id = getattr(self.tokenizer, "pad_token_id", None)
+        if pad_token_id is None:
+            pad_token_id = (
+                eos_token_id if isinstance(eos_token_id, int) else (eos_token_id or [0])[0]
+            )
+        return GenerateTrace(
+            self,
+            inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=do_sample,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            seed=seed,
+            eos_token_id=eos_token_id,
+            pad_token_id=pad_token_id,
+            interventions=interventions,
+            cache=cache,
+        )
+
+    @property
+    def generator(self) -> Any:
+        """``model.generator.output``: the generated token ids inside ``model.generate`` (nnsight)."""
+        from .core.generate import Generator
+
+        return Generator(self)
 
     def _forward(self, inputs: mx.array) -> mx.array:
         """
@@ -276,7 +397,7 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
             for name, module in model.named_modules():
                 print(name, type(module))
         """
-        if hasattr(self.model, 'named_modules'):
+        if hasattr(self.model, "named_modules"):
             return self.model.named_modules()
         else:
             # Fallback: just yield the model itself
@@ -288,7 +409,7 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
 
     def trainable_parameters(self):
         """Get trainable parameters (delegates to wrapped model)"""
-        if hasattr(self.model, 'trainable_parameters'):
+        if hasattr(self.model, "trainable_parameters"):
             return self.model.trainable_parameters()
         return self.parameters()
 
@@ -297,20 +418,26 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
         """
         Access to model output (for use within trace context).
 
-        Returns an OutputProxy that can be saved.
+        Inside a trace this runs the forward pass to the end and returns the
+        output as a TracedArray that can be saved.
 
         Example:
             with model.trace(input):
                 output = model.output.save()
         """
         from .core import OutputProxy, TraceContext
-        # Get the current trace context and return its output
+
         ctx = TraceContext.current()
-        if ctx and "__model_output__" in ctx.activations:
-            return OutputProxy(value=ctx.activations["__model_output__"], name="__model_output__")
-        else:
-            # Not in trace context - return placeholder
-            return OutputProxy(value=None, name="__model_output__")
+        if ctx is not None and ctx.trace is not None:
+            owner = getattr(ctx.trace, "interpretable_model", None)
+            if owner is not None and owner is not self:
+                raise RuntimeError(
+                    "model.output was read inside a trace of another model; read the output "
+                    "of the model whose trace is open."
+                )
+            return ctx.trace.get_model_output()
+        # Not in trace context - return placeholder
+        return OutputProxy(value=None, name="__model_output__")
 
     def train_tuned_lens(
         self,
@@ -367,6 +494,7 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
             https://arxiv.org/abs/2303.08112
         """
         from .tuned_lens import train_tuned_lens
+
         return train_tuned_lens(
             self,
             dataset=dataset,
@@ -396,17 +524,18 @@ class InterpretableModel(TokenizerMixin, AnalysisMixin, SAEMixin):
             >>> results = model.tuned_lens("Hello world", tuned_lens)
         """
         from .tuned_lens import TunedLens
+
         return TunedLens.load(path)
 
     def __repr__(self):
         """String representation of the model"""
         model_type = type(self.model).__name__
-        num_layers = len(self.layers) if hasattr(self, 'layers') else 'unknown'
+        num_layers = len(self.layers) if hasattr(self, "layers") else "unknown"
         has_tokenizer = self.tokenizer is not None
         return (
             f"InterpretableModel(\n"
             f"  model={model_type},\n"
             f"  layers={num_layers},\n"
-            f"  tokenizer={'✓' if has_tokenizer else '✗'}\n"
+            f"  tokenizer={'yes' if has_tokenizer else 'no'}\n"
             f")"
         )
