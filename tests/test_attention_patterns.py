@@ -42,10 +42,11 @@ def test_attention_output_shape():
             # Should be (batch, seq_len, hidden_dim)
             assert len(attn_out.shape) == 3, f"Expected 3D tensor, got {len(attn_out.shape)}D"
             assert attn_out.shape[0] == 1, f"Batch size should be 1, got {attn_out.shape[0]}"
-            assert attn_out.shape[1] == seq_len, f"Seq len should be {seq_len}, got {attn_out.shape[1]}"
+            assert (
+                attn_out.shape[1] == seq_len
+            ), f"Seq len should be {seq_len}, got {attn_out.shape[1]}"
 
     print("PASSED: Attention output shapes are correct!")
-    return True
 
 
 def test_qkv_projection_shapes():
@@ -91,7 +92,6 @@ def test_qkv_projection_shapes():
             assert v.shape[0] == 1, "V batch should be 1"
 
     print("PASSED: Q/K/V projection shapes are valid!")
-    return True
 
 
 def test_attention_layer_components_captured():
@@ -131,11 +131,11 @@ def test_attention_layer_components_captured():
     print(f"  Found {len(found)}/{len(expected_components)} components")
 
     # At least the main attention output should be present
-    assert f"model.model.layers.{layer_idx}.self_attn" in trace.activations, \
-        "Main attention output not captured"
+    assert (
+        f"model.model.layers.{layer_idx}.self_attn" in trace.activations
+    ), "Main attention output not captured"
 
     print("PASSED: Attention components captured!")
-    return True
 
 
 def test_attention_output_not_nan_inf():
@@ -174,7 +174,6 @@ def test_attention_output_not_nan_inf():
 
     assert len(issues) == 0, f"Found {len(issues)} attention outputs with NaN/Inf"
     print("PASSED: No NaN/Inf in attention outputs!")
-    return True
 
 
 def test_attention_values_reasonable_range():
@@ -209,7 +208,6 @@ def test_attention_values_reasonable_range():
             assert abs(min_val) < 1000, f"Min value too large: {min_val}"
 
     print("PASSED: Attention values in reasonable range!")
-    return True
 
 
 def test_multiple_layers_have_attention():
@@ -238,11 +236,11 @@ def test_multiple_layers_have_attention():
     print(f"  Total layers: {num_layers}")
     print(f"  Layers with attention: {layers_with_attn}")
 
-    assert layers_with_attn == num_layers, \
-        f"Expected {num_layers} layers with attention, got {layers_with_attn}"
+    assert (
+        layers_with_attn == num_layers
+    ), f"Expected {num_layers} layers with attention, got {layers_with_attn}"
 
     print("PASSED: All layers have attention outputs!")
-    return True
 
 
 if __name__ == "__main__":
@@ -271,6 +269,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 

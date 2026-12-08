@@ -1,0 +1,10 @@
+# Line endings: text files are stored with LF on every OS, independent of
+# each clone's core.autocrlf setting.
+* text=auto eol=lf
+
+# Binary files: never converted
+*.png binary
+*.pdf binary
+*.gz binary
+*.safetensors binary
+*.npz binary

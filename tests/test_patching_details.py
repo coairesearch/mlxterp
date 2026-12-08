@@ -11,6 +11,7 @@ import mlxterp.core.trace as trace_module
 # Monkey-patch to enable logging
 original_patch = trace_module.Trace._patch_model_layers
 
+
 def patched_patch_model_layers(self):
     """Wrapper that logs patching statistics"""
     # Store original method
@@ -18,8 +19,8 @@ def patched_patch_model_layers(self):
 
     # Count what was patched
     patched_by_type = {}
-    for name, (parent, attr, module) in self._patched_modules.items():
-        module_type = type(module).__name__
+    for name, wrapper in self._module_map.items():
+        module_type = type(wrapper._wrapped_layer).__name__
         if module_type not in patched_by_type:
             patched_by_type[module_type] = []
         patched_by_type[module_type].append(name)
@@ -27,7 +28,7 @@ def patched_patch_model_layers(self):
     print(f"\n{'='*60}")
     print(f"PATCHING SUMMARY")
     print(f"{'='*60}")
-    print(f"Total modules patched: {len(self._patched_modules)}")
+    print(f"Total modules patched: {len(self._module_map)}")
     print(f"\nBreakdown by module type:")
     for module_type, names in sorted(patched_by_type.items()):
         print(f"  {module_type}: {len(names)} modules")
@@ -43,11 +44,12 @@ def patched_patch_model_layers(self):
 
     return result
 
+
 trace_module.Trace._patch_model_layers = patched_patch_model_layers
 
 # Load model
 print("Loading model...")
-base_model, tokenizer = load('mlx-community/Llama-3.2-1B-Instruct-4bit')
+base_model, tokenizer = load("mlx-community/Llama-3.2-1B-Instruct-4bit")
 model = InterpretableModel(base_model, tokenizer=tokenizer)
 
 print("\nRunning trace to analyze patching...")
@@ -63,4 +65,4 @@ print(f"\nSample activation names:")
 for i, name in enumerate(list(trace.activations.keys())[:10]):
     print(f"  {i+1}. {name}")
 
-print("\n✅ Analysis complete!")
+print("\nAnalysis complete!")

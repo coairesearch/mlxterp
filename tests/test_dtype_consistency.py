@@ -41,7 +41,6 @@ def test_output_dtype_matches_model():
 
     assert original_dtype == wrapped_dtype, f"Dtype mismatch: {original_dtype} vs {wrapped_dtype}"
     print("PASSED: Output dtypes match!")
-    return True
 
 
 def test_activation_dtypes_consistent():
@@ -76,11 +75,9 @@ def test_activation_dtypes_consistent():
     # All activations should have the same dtype (or compatible types)
     # Note: Some models may have mixed precision, so we just verify no unexpected types
     for key, dtype in dtypes.items():
-        assert dtype in [mx.float16, mx.float32, mx.bfloat16], \
-            f"Unexpected dtype {dtype} for {key}"
+        assert dtype in [mx.float16, mx.float32, mx.bfloat16], f"Unexpected dtype {dtype} for {key}"
 
     print("PASSED: All activation dtypes are valid!")
-    return True
 
 
 def test_intervention_preserves_dtype():
@@ -124,11 +121,11 @@ def test_intervention_preserves_dtype():
     # which is acceptable behavior
     valid_dtypes = [mx.float16, mx.float32, mx.bfloat16]
     for name, output in [("scale", output_scale), ("noise", output_noise), ("clamp", output_clamp)]:
-        assert output.dtype in valid_dtypes, \
-            f"Intervention '{name}' produced invalid dtype: {output.dtype}"
+        assert (
+            output.dtype in valid_dtypes
+        ), f"Intervention '{name}' produced invalid dtype: {output.dtype}"
 
     print("PASSED: Interventions produce valid dtypes!")
-    return True
 
 
 def test_layer_output_dtypes():
@@ -156,14 +153,16 @@ def test_layer_output_dtypes():
             layers_checked += 1
 
             # Verify valid dtype
-            assert layer_output.dtype in [mx.float16, mx.float32, mx.bfloat16], \
-                f"Invalid dtype for layer {i}: {layer_output.dtype}"
+            assert layer_output.dtype in [
+                mx.float16,
+                mx.float32,
+                mx.bfloat16,
+            ], f"Invalid dtype for layer {i}: {layer_output.dtype}"
 
     print(f"  Checked {layers_checked} layers")
     assert layers_checked > 0, "No layer outputs found"
 
     print("PASSED: Layer output dtypes are valid!")
-    return True
 
 
 def test_mlp_attention_dtypes_match():
@@ -191,11 +190,9 @@ def test_mlp_attention_dtypes_match():
             mx.eval(mlp_out, attn_out)
 
             print(f"  Layer {layer_idx}: MLP={mlp_out.dtype}, Attn={attn_out.dtype}")
-            assert mlp_out.dtype == attn_out.dtype, \
-                f"Dtype mismatch in layer {layer_idx}"
+            assert mlp_out.dtype == attn_out.dtype, f"Dtype mismatch in layer {layer_idx}"
 
     print("PASSED: MLP and attention dtypes match!")
-    return True
 
 
 def test_batch_dimension_dtype_preserved():
@@ -217,11 +214,13 @@ def test_batch_dimension_dtype_preserved():
     print(f"  Single input dtype: {single_output.dtype}")
     print(f"  Single input shape: {single_output.shape}")
 
-    assert single_output.dtype in [mx.float16, mx.float32, mx.bfloat16], \
-        f"Invalid output dtype: {single_output.dtype}"
+    assert single_output.dtype in [
+        mx.float16,
+        mx.float32,
+        mx.bfloat16,
+    ], f"Invalid output dtype: {single_output.dtype}"
 
     print("PASSED: Batch dimension dtype preserved!")
-    return True
 
 
 if __name__ == "__main__":
@@ -250,6 +249,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 
