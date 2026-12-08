@@ -158,7 +158,7 @@ class TokenizerMixin:
         # Convert to token IDs if string
         if isinstance(input, str):
             token_ids = self.tokenizer.encode(input)
-            if prepend_bos and hasattr(self.tokenizer, 'bos_token_id'):
+            if prepend_bos and hasattr(self.tokenizer, "bos_token_id"):
                 bos_id = self.tokenizer.bos_token_id
                 if bos_id is not None and (not token_ids or token_ids[0] != bos_id):
                     token_ids = [bos_id] + token_ids
@@ -176,27 +176,3 @@ class TokenizerMixin:
             str_tokens.append(self.tokenizer.decode([token_id]))
 
         return str_tokens
-
-    @property
-    def vocab_size(self) -> Optional[int]:
-        """
-        Get the vocabulary size of the tokenizer.
-
-        Returns:
-            Vocabulary size, or None if no tokenizer available
-
-        Example:
-            >>> print(model.vocab_size)  # 128256
-        """
-        if self.tokenizer is None:
-            return None
-
-        # Try different attributes depending on tokenizer type
-        if hasattr(self.tokenizer, 'vocab_size'):
-            return self.tokenizer.vocab_size
-        elif hasattr(self.tokenizer, 'n_words'):
-            return self.tokenizer.n_words
-        elif hasattr(self.tokenizer, '__len__'):
-            return len(self.tokenizer)
-        else:
-            return None

@@ -103,9 +103,7 @@ class TunedLens(nn.Module):
             Translated hidden state with same shape as input
         """
         if layer_idx < 0 or layer_idx >= self.num_layers:
-            raise ValueError(
-                f"layer_idx {layer_idx} out of range [0, {self.num_layers})"
-            )
+            raise ValueError(f"layer_idx {layer_idx} out of range [0, {self.num_layers})")
         return self.translators[layer_idx](h)
 
     def save(self, path: str) -> None:
@@ -161,6 +159,9 @@ class TunedLens(nn.Module):
         # Load weights
         weights_path = path.with_suffix(".npz")
         weights = mx.load(str(weights_path))
+        # mx.load reads lazily and keeps the file open until the arrays are
+        # evaluated; read now, so later changes to the file cannot leak in
+        mx.eval(weights)
 
         for i in range(instance.num_layers):
             instance.translators[i].weight = weights[f"translators_{i}_weight"]
@@ -242,9 +243,7 @@ def train_tuned_lens(
 
     # Validate dataset is not empty
     if not dataset:
-        raise ValueError(
-            "Dataset is empty. Provide a non-empty list of text strings for training."
-        )
+        raise ValueError("Dataset is empty. Provide a non-empty list of text strings for training.")
 
     if not any(text.strip() for text in dataset):
         raise ValueError(
@@ -396,8 +395,8 @@ def train_tuned_lens(
         target_logits = None
 
         # Try to get from cached model output first
-        if '__model_output__' in trace.activations:
-            target_logits = trace.activations['__model_output__']
+        if "__model_output__" in trace.activations:
+            target_logits = trace.activations["__model_output__"]
             # Handle tuple outputs (logits, cache) from some models
             if isinstance(target_logits, tuple):
                 target_logits = target_logits[0]
@@ -416,7 +415,7 @@ def train_tuned_lens(
 
         # Last resort: run model directly (slower but reliable)
         if target_logits is None:
-            if hasattr(model.model, '__call__'):
+            if hasattr(model.model, "__call__"):
                 target_logits = model.model(input_tokens)
                 if isinstance(target_logits, tuple):
                     target_logits = target_logits[0]
