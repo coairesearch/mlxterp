@@ -1,7 +1,8 @@
 """Core components for mlxterp."""
 
-from .proxy import ModuleProxy, OutputProxy, LayerListProxy, TraceContext
+from .proxy import ModuleProxy, OutputProxy, LayerListProxy, TraceContext, TracedArray
 from .trace import Trace
+from .interleave import MissedPointError, WriteDtypeWarning
 from .intervention import (
     zero_out,
     scale,
@@ -24,8 +25,11 @@ __all__ = [
     "OutputProxy",
     "LayerListProxy",
     "TraceContext",
+    "TracedArray",
     # Trace
     "Trace",
+    "MissedPointError",
+    "WriteDtypeWarning",
     # Intervention
     "zero_out",
     "scale",

@@ -48,18 +48,8 @@ try:
 except ImportError:
     visualization = None
 
-# Create interventions namespace for cleaner imports
-class _Interventions:
-    """Namespace for intervention functions"""
-    zero_out = staticmethod(zero_out)
-    scale = staticmethod(scale)
-    add_vector = staticmethod(add_vector)
-    replace_with = staticmethod(replace_with)
-    clamp = staticmethod(clamp)
-    noise = staticmethod(noise)
-    compose = InterventionComposer
-
-interventions = _Interventions()
+# intervention functions (iv.scale, ...) and nnterp's interventions module (logit_lens, ...)
+from . import interventions, nnsight_utils, nnterp
 
 __all__ = [
     # Main class
