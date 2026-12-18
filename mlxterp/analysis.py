@@ -8,7 +8,10 @@ This module provides analysis-related methods as a mixin class, including:
 """
 
 import mlx.core as mx
-from typing import Optional, Dict, List, Union, Any, Callable
+from typing import TYPE_CHECKING, Optional, Dict, List, Union, Any, Callable
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 class AnalysisMixin:
@@ -970,7 +973,7 @@ class AnalysisMixin:
         ax.set_xticks(range(len(positions)))
         ax.set_xticklabels([str(p) for p in positions], fontsize=9)
         ax.set_yticks(range(len(layers)))
-        ax.set_yticklabels([str(l) for l in layers], fontsize=9)
+        ax.set_yticklabels([str(layer) for layer in layers], fontsize=9)
         ax.set_xlabel("token position", fontsize=11, weight="bold")
         ax.set_ylabel("layer", fontsize=11, weight="bold")
         clean_short = clean_text if len(clean_text) <= 50 else clean_text[:50] + "..."
