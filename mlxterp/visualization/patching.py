@@ -1,8 +1,7 @@
 """Patching-result visualisation helpers.
 
 Renderers for the dict / matrix shapes that mlxterp's patching APIs
-return: bar charts for layer-keyed and component-keyed effects, and a
-heatmap for ``(layer × position)`` matrices.
+return: a bar chart for layer-keyed effects and a heatmap for ``(layer × position)`` matrices.
 
 The interfaces are deliberately structural — they take plain dicts /
 arrays so they work with whatever the user has, including results
@@ -15,16 +14,6 @@ Example:
     >>> from mlxterp.visualization import plot_attribution_bar
     >>> fig = plot_attribution_bar(attr, title="My run")
     >>> fig.savefig("attr.png")
-
-    >>> # Path patching sweep → grouped bar chart
-    >>> from mlxterp.visualization import plot_path_effects_bar
-    >>> effects = {(7, "self_attn"): 0.43, (7, "mlp"): -0.27, ...}
-    >>> fig = plot_path_effects_bar(effects)
-
-    >>> # DLA decomposition → bar chart with embed/attn/mlp groups
-    >>> from mlxterp.visualization import plot_dla
-    >>> dla = model.direct_logit_attribution(...)
-    >>> fig = plot_dla(dla)
 
     >>> # (layer × position) patching matrix → heatmap
     >>> from mlxterp.visualization import plot_patching_heatmap
@@ -50,6 +39,18 @@ def _maybe_get_ax(ax, figsize):
     else:
         fig = ax.get_figure()
     return fig, ax
+
+
+def _to_float(v) -> float:
+    """Convert a python / numpy / MLX scalar (incl. bfloat16) to a finite float."""
+    if hasattr(v, "astype") and type(v).__module__.startswith("mlx"):
+        import mlx.core as mx
+
+        v = v.astype(mx.float32)
+    out = float(np.asarray(v))
+    if not np.isfinite(out):
+        raise ValueError(f"patching plot: non-finite value {out!r} cannot be drawn")
+    return out
 
 
 def _signed_colors(values, cmap_name: str = "RdBu_r"):
@@ -87,7 +88,7 @@ def plot_attribution_bar(
 
     fig, ax = _maybe_get_ax(ax, figsize)
     layers = sorted(scores)
-    values = [scores[i] for i in layers]
+    values = [_to_float(scores[i]) for i in layers]
     colors = _signed_colors(values)
 
     ax.bar(layers, values, color=colors, edgecolor="black", alpha=0.8)
@@ -97,111 +98,6 @@ def plot_attribution_bar(
     ax.set_title(title)
     ax.set_xticks(layers)
     ax.grid(axis="y", alpha=0.3, linestyle="--")
-    ax.set_axisbelow(True)
-    fig.tight_layout()
-    return fig
-
-
-def plot_path_effects_bar(
-    effects: Mapping[Tuple[int, str], float],
-    *,
-    ax=None,
-    figsize: Tuple[float, float] = (12, 5),
-    title: str = "Path-patching effect by component",
-    component_order: Sequence[str] = ("self_attn", "mlp"),
-):
-    """Grouped bar chart of path-patching effects keyed by
-    ``(layer_idx, component_label)``.
-
-    Renders ``component_order``-many groups per layer (default:
-    self_attn next to mlp). Designed for the dict produced by
-    sweeping ``InterpretableModel.path_patching`` across components.
-
-    Args:
-        effects: Mapping ``(layer_idx, component_label) -> effect``.
-        ax / figsize / title: Standard.
-        component_order: Order of components within each group.
-
-    Returns:
-        The matplotlib Figure.
-    """
-    if not effects:
-        raise ValueError("plot_path_effects_bar: empty effects dict.")
-
-    fig, ax = _maybe_get_ax(ax, figsize)
-
-    layers = sorted({k[0] for k in effects})
-    n_components = len(component_order)
-    width = 0.8 / max(n_components, 1)
-
-    for i, comp in enumerate(component_order):
-        comp_values = [effects.get((layer, comp), 0.0) for layer in layers]
-        xs = [layer + (i - (n_components - 1) / 2) * width for layer in layers]
-        ax.bar(
-            xs, comp_values, width=width, label=comp,
-            color=_signed_colors(comp_values), edgecolor="black", alpha=0.85,
-        )
-
-    ax.axhline(0, color="black", linewidth=0.6)
-    ax.set_xlabel("Layer")
-    ax.set_ylabel("Path effect (Δ logit_diff)")
-    ax.set_title(title)
-    ax.set_xticks(layers)
-    ax.legend(loc="best")
-    ax.grid(axis="y", alpha=0.3, linestyle="--")
-    ax.set_axisbelow(True)
-    fig.tight_layout()
-    return fig
-
-
-def plot_dla(
-    dla: Mapping[Tuple[str, int], float],
-    *,
-    ax=None,
-    figsize: Tuple[float, float] = (12, 5),
-    title: str = "Direct Logit Attribution",
-    top_k: Optional[int] = None,
-):
-    """Bar chart of DLA contributions, sorted by signed contribution.
-
-    Designed for the dict returned by
-    ``InterpretableModel.direct_logit_attribution``: keys are
-    ``(component_label, layer_idx)`` with ``component_label`` in
-    ``{"embed", "self_attn", "mlp"}``. ``"embed"``'s layer index is
-    ``-1`` and is rendered as a dedicated leftmost bar.
-
-    Args:
-        dla: The DLA dict (component label, layer index) → contribution.
-        ax / figsize / title: Standard.
-        top_k: If set, show only the top-k by |contribution|.
-
-    Returns:
-        The matplotlib Figure.
-    """
-    if not dla:
-        raise ValueError("plot_dla: empty dla dict.")
-
-    fig, ax = _maybe_get_ax(ax, figsize)
-
-    items = sorted(dla.items(), key=lambda kv: kv[1])  # ascending
-    if top_k is not None:
-        items = sorted(dla.items(), key=lambda kv: -abs(kv[1]))[:top_k]
-        items = sorted(items, key=lambda kv: kv[1])
-
-    labels = [
-        f"{comp}.{layer}" if layer >= 0 else comp
-        for (comp, layer), _ in items
-    ]
-    values = [v for _, v in items]
-    colors = _signed_colors(values)
-
-    ax.barh(range(len(items)), values, color=colors, edgecolor="black", alpha=0.85)
-    ax.set_yticks(range(len(items)))
-    ax.set_yticklabels(labels)
-    ax.axvline(0, color="black", linewidth=0.6)
-    ax.set_xlabel("Contribution to logit_diff")
-    ax.set_title(title)
-    ax.grid(axis="x", alpha=0.3, linestyle="--")
     ax.set_axisbelow(True)
     fig.tight_layout()
     return fig
@@ -238,17 +134,22 @@ def plot_patching_heatmap(
     """
     import matplotlib.pyplot as plt
 
+    if hasattr(matrix, "astype") and type(matrix).__module__.startswith("mlx"):
+        import mlx.core as mx
+
+        matrix = matrix.astype(mx.float32)  # numpy cannot read bfloat16
     arr = np.asarray(matrix, dtype=np.float64)
     if arr.ndim != 2:
-        raise ValueError(
-            f"plot_patching_heatmap: expected 2-D matrix, got shape {arr.shape}"
-        )
+        raise ValueError(f"plot_patching_heatmap: expected 2-D matrix, got shape {arr.shape}")
 
+    finite = arr[np.isfinite(arr)]  # nan / inf must not set the colour scale
+    if finite.size == 0:
+        raise ValueError("plot_patching_heatmap: matrix has no finite value")
     if center_zero:
-        m = float(np.nanmax(np.abs(arr)))
+        m = float(np.max(np.abs(finite))) or 1.0
         vmin, vmax = -m, m
     else:
-        vmin, vmax = float(np.nanmin(arr)), float(np.nanmax(arr))
+        vmin, vmax = float(finite.min()), float(finite.max())
 
     fig, ax = _maybe_get_ax(ax, figsize)
     im = ax.imshow(arr, aspect="auto", cmap=cmap, vmin=vmin, vmax=vmax)
@@ -256,6 +157,11 @@ def plot_patching_heatmap(
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
 
+    from matplotlib.ticker import MaxNLocator
+
+    # row / column indices are integers; without labels matplotlib would show 0.25 ticks
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
     if x_labels is not None:
         ax.set_xticks(range(len(x_labels)))
         ax.set_xticklabels(x_labels, rotation=45, ha="right")

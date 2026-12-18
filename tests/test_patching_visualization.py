@@ -14,8 +14,6 @@ matplotlib.use("Agg")  # headless backend for CI
 
 from mlxterp.visualization import (
     plot_attribution_bar,
-    plot_path_effects_bar,
-    plot_dla,
     plot_patching_heatmap,
 )
 
@@ -31,40 +29,6 @@ def test_plot_attribution_bar_renders():
 def test_plot_attribution_bar_rejects_empty():
     with pytest.raises(ValueError):
         plot_attribution_bar({})
-
-
-def test_plot_path_effects_bar_renders():
-    effects = {
-        (0, "self_attn"): 0.1,
-        (0, "mlp"): -0.2,
-        (1, "self_attn"): 0.3,
-        (1, "mlp"): 0.0,
-    }
-    fig = plot_path_effects_bar(effects, title="paths")
-    ax = fig.axes[0]
-    assert len(ax.patches) == 4
-    assert ax.get_legend() is not None
-
-
-def test_plot_dla_renders():
-    dla = {
-        ("embed", -1): 1.0,
-        ("self_attn", 0): -0.1,
-        ("mlp", 0): 0.5,
-        ("self_attn", 1): 0.7,
-        ("mlp", 1): 0.2,
-    }
-    fig = plot_dla(dla)
-    ax = fig.axes[0]
-    # One horizontal bar per entry.
-    assert len(ax.patches) == len(dla)
-
-
-def test_plot_dla_top_k_limits_bars():
-    dla = {("self_attn", i): float(i) for i in range(10)}
-    fig = plot_dla(dla, top_k=3)
-    ax = fig.axes[0]
-    assert len(ax.patches) == 3
 
 
 def test_plot_patching_heatmap_renders():
@@ -84,3 +48,39 @@ def test_plot_patching_heatmap_renders():
 def test_plot_patching_heatmap_rejects_non_2d():
     with pytest.raises(ValueError):
         plot_patching_heatmap(np.zeros((3, 3, 3)))
+
+
+def test_mlx_bfloat16_inputs():
+    mx = pytest.importorskip("mlx.core")
+    fig = plot_patching_heatmap(mx.array([[1, -2], [3, 4]], dtype=mx.bfloat16))
+    assert fig.axes[0].get_images()[0].get_array().tolist() == [[1.0, -2.0], [3.0, 4.0]]
+    ax = plot_attribution_bar({0: mx.array(1.5, dtype=mx.bfloat16)}).axes[0]
+    assert [p.get_height() for p in ax.patches] == [1.5]
+
+
+def test_heatmap_colour_scale_ignores_nonfinite_and_zeros():
+    clim = (
+        plot_patching_heatmap(np.array([[1.0, np.nan], [-3.0, np.inf]]))
+        .axes[0]
+        .images[0]
+        .get_clim()
+    )
+    assert clim == (-3.0, 3.0)
+    assert plot_patching_heatmap(np.zeros((2, 2))).axes[0].images[0].get_clim() == (-1.0, 1.0)
+    with pytest.raises(ValueError):
+        plot_patching_heatmap(np.full((2, 2), np.nan))
+
+
+def test_bar_charts_reject_nonfinite():
+    with pytest.raises(ValueError):
+        plot_attribution_bar({0: float("nan"), 1: 1.0})
+    with pytest.raises(ValueError):
+        plot_attribution_bar({0: float("inf")})
+
+
+def test_heatmap_default_ticks_are_integers():
+    ax = plot_patching_heatmap(np.ones((2, 3))).axes[0]
+    for t in list(ax.get_yticks()) + list(ax.get_xticks()):
+        assert float(t) == int(t) or not (-0.5 <= t <= 3.0) or t in (-0.5, 3.0)
+    visible = [t for t in ax.get_yticks() if -0.5 <= t <= 1.5]
+    assert all(float(t).is_integer() for t in visible)

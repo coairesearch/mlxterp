@@ -1,15 +1,14 @@
 """
-Test script to verify layer activation capture works with real mlx-lm models.
-
-This tests the method-wrapping approach for models with property-based layers.
+Verify layer activation capture with a simple custom model and a real mlx-lm model.
 """
 
 import mlx.core as mx
+import mlx.nn as nn
 from mlxterp import InterpretableModel
 
+
 def test_simple_model():
-    """First verify simple models still work"""
-    import mlx.nn as nn
+    """Simple custom models: layer outputs are captured and outputs unchanged."""
 
     class SimpleModel(nn.Module):
         def __init__(self):
@@ -21,62 +20,42 @@ def test_simple_model():
                 x = layer(x)
             return x
 
-    print("Testing simple model...")
-    model = InterpretableModel(SimpleModel())
+    base = SimpleModel()
+    model = InterpretableModel(base)
     input_data = mx.random.normal((1, 64))
+    expected = base(input_data)
 
-    with model.trace(input_data) as trace:
-        print(f"Activations in context: {list(trace.activations.keys())}")
+    with model.trace(input_data):
         layer_0 = model.layers[0].output.save()
         layer_2 = model.layers[2].output.save()
         output = model.output.save()
 
-    print(f"✅ Layer 0: {layer_0.shape if layer_0 is not None else 'None'}")
-    print(f"✅ Layer 2: {layer_2.shape if layer_2 is not None else 'None'}")
-    print(f"✅ Output: {output.shape if output is not None else 'None'}")
-    print()
+    assert mx.array_equal(layer_0, base.layers[0](input_data))
+    assert layer_2.shape == (1, 64)
+    assert mx.array_equal(output, expected)
 
 
 def test_real_model():
-    """Test with a real mlx-lm model"""
-    try:
-        from mlx_lm import load
+    """Real mlx-lm model: layer outputs are captured for all requested layers."""
+    from mlx_lm import load
 
-        print("Loading real model (this may take a moment)...")
-        base_model, tokenizer = load('mlx-community/Llama-3.2-1B-Instruct-4bit')
-        model = InterpretableModel(base_model, tokenizer=tokenizer)
+    base_model, tokenizer = load("mlx-community/Llama-3.2-1B-Instruct-4bit")
+    model = InterpretableModel(base_model, tokenizer=tokenizer)
+    assert len(model.layers) == 16
 
-        print(f"Model loaded: {len(model.layers)} layers")
-        print()
+    text = "Hello, how are you?"
+    n_tokens = len(tokenizer.encode(text))
+    with model.trace(text):
+        layers = {i: model.layers[i].output.save() for i in (0, 5, 10)}
+        output = model.output.save()
 
-        print("Testing layer activation capture...")
-        with model.trace("Hello, how are you?") as trace:
-            # Try to capture individual layer outputs
-            layer_0 = model.layers[0].output.save()
-            layer_5 = model.layers[5].output.save()
-            layer_10 = model.layers[10].output.save()
-            output = model.output.save()
-
-        print(f"✅ Layer 0: {layer_0.shape if layer_0 is not None else 'None'}")
-        print(f"✅ Layer 5: {layer_5.shape if layer_5 is not None else 'None'}")
-        print(f"✅ Layer 10: {layer_10.shape if layer_10 is not None else 'None'}")
-        print(f"✅ Output: {output.shape}")
-        print()
-
-        # Verify activations are actually captured
-        if layer_0 is not None and layer_5 is not None and layer_10 is not None:
-            print("🎉 SUCCESS! Real model layer activations are captured!")
-        else:
-            print("❌ FAILED: Layer activations are None")
-
-    except ImportError:
-        print("⚠️  mlx-lm not installed. Run: uv add mlx-lm")
-    except Exception as e:
-        print(f"❌ Error: {e}")
-        import traceback
-        traceback.print_exc()
+    for idx, value in layers.items():
+        assert value is not None, f"layer {idx} output was not captured"
+        assert value.shape == (1, n_tokens, 2048)
+    assert output.shape[:2] == (1, n_tokens)
 
 
 if __name__ == "__main__":
     test_simple_model()
     test_real_model()
+    print("SUCCESS! Layer activations are captured!")

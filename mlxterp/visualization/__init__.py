@@ -45,8 +45,6 @@ from .interactive import (
 
 from .patching import (
     plot_attribution_bar,
-    plot_path_effects_bar,
-    plot_dla,
     plot_patching_heatmap,
 )
 
@@ -73,7 +71,5 @@ __all__ = [
     "find_attention_pattern",
     # Patching visualisations
     "plot_attribution_bar",
-    "plot_path_effects_bar",
-    "plot_dla",
     "plot_patching_heatmap",
 ]
