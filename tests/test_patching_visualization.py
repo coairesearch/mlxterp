@@ -12,7 +12,7 @@ import pytest
 matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")  # headless backend for CI
 
-from mlxterp.visualization import (
+from mlxterp.visualization import (  # noqa: E402
     plot_attribution_bar,
     plot_patching_heatmap,
 )

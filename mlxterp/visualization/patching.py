@@ -26,7 +26,7 @@ Example:
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -132,8 +132,6 @@ def plot_patching_heatmap(
     Returns:
         The matplotlib Figure.
     """
-    import matplotlib.pyplot as plt
-
     if hasattr(matrix, "astype") and type(matrix).__module__.startswith("mlx"):
         import mlx.core as mx
 
