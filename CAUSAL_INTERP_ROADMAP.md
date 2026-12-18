@@ -284,11 +284,14 @@ edge_effects = model.path_patching(
 **Why**: Standard mechinterp output is a (layer x position) heatmap of causal effects. Currently no way to visualize patching results.
 
 **Deliverables**:
-- [ ] Layer x position heatmap for activation patching results
-- [ ] Layer x head heatmap for head-level patching
+- [x] Layer × position heatmap (`plot_patching_heatmap`) — symmetric-around-zero RdBu_r colour scale; works on any 2-D ndarray-like
 - [ ] Component contribution bar charts for DLA
-- [ ] Interactive Plotly versions for exploration
-- [ ] Matplotlib versions for publication
+- [x] Layer-keyed bar chart for attribution patching (`plot_attribution_bar`)
+- [x] Matplotlib versions for publication (`Agg`-friendly; sharable figure objects)
+- [ ] Layer × head heatmap — needs the per-head split that's blocked on the attention wrapping change. Roadmap follow-up.
+- [ ] Interactive Plotly versions — straightforward follow-up; the dict / matrix interface stays the same.
+
+Implementation: `mlxterp/visualization/patching.py`, re-exported from `mlxterp.visualization`. Tests: `tests/test_patching_visualization.py`. Demo: `examples/patching_visualization.py` (synthetic inputs).
 
 ---
 
