@@ -54,7 +54,6 @@ def test_get_attention_patterns():
     assert len(pattern.shape) == 4, f"Expected 4D, got {len(pattern.shape)}D"
 
     print("PASSED: Attention patterns extracted correctly!")
-    return True
 
 
 def test_get_attention_patterns_specific_layers():
@@ -79,7 +78,6 @@ def test_get_attention_patterns_specific_layers():
     assert set(patterns.keys()) == {0, 5, 10}, "Wrong layers returned"
 
     print("PASSED: Specific layer extraction works!")
-    return True
 
 
 def test_attention_heatmap_matplotlib():
@@ -104,11 +102,7 @@ def test_attention_heatmap_matplotlib():
 
     # Create heatmap
     fig = attention_heatmap(
-        patterns[5],
-        tokens,
-        head_idx=0,
-        title="Layer 5, Head 0",
-        backend="matplotlib"
+        patterns[5], tokens, head_idx=0, title="Layer 5, Head 0", backend="matplotlib"
     )
 
     assert fig is not None, "No figure returned"
@@ -116,10 +110,10 @@ def test_attention_heatmap_matplotlib():
 
     # Clean up
     import matplotlib.pyplot as plt
+
     plt.close(fig)
 
     print("PASSED: Matplotlib heatmap works!")
-    return True
 
 
 def test_attention_from_trace_single():
@@ -140,21 +134,16 @@ def test_attention_from_trace_single():
 
     # Create visualization
     config = AttentionVisualizationConfig(backend="matplotlib")
-    result = attention_from_trace(
-        trace, tokens,
-        layers=[0],
-        mode="single",
-        config=config
-    )
+    result = attention_from_trace(trace, tokens, layers=[0], mode="single", config=config)
 
     assert result is not None, "No visualization returned"
 
     # Clean up
     import matplotlib.pyplot as plt
-    plt.close('all')
+
+    plt.close("all")
 
     print("PASSED: attention_from_trace single mode works!")
-    return True
 
 
 def test_attention_from_trace_grid():
@@ -175,21 +164,16 @@ def test_attention_from_trace_grid():
 
     # Create grid visualization
     config = AttentionVisualizationConfig(backend="matplotlib")
-    result = attention_from_trace(
-        trace, tokens,
-        layers=[0],
-        mode="grid",
-        config=config
-    )
+    result = attention_from_trace(trace, tokens, layers=[0], mode="grid", config=config)
 
     assert result is not None, "No visualization returned"
 
     # Clean up
     import matplotlib.pyplot as plt
-    plt.close('all')
+
+    plt.close("all")
 
     print("PASSED: attention_from_trace grid mode works!")
-    return True
 
 
 def test_to_str_tokens():
@@ -220,7 +204,6 @@ def test_to_str_tokens():
     assert tokens == tokens_from_ids, "Token conversion mismatch"
 
     print("PASSED: to_str_tokens works!")
-    return True
 
 
 def test_induction_score():
@@ -255,7 +238,6 @@ def test_induction_score():
     assert random_score < 0.3, f"Random pattern should have low score, got {random_score}"
 
     print("PASSED: Induction score works!")
-    return True
 
 
 def test_previous_token_score():
@@ -284,7 +266,6 @@ def test_previous_token_score():
     print(f"  Random pattern score: {random_score:.3f}")
 
     print("PASSED: Previous token score works!")
-    return True
 
 
 def test_first_token_score():
@@ -312,7 +293,6 @@ def test_first_token_score():
     print(f"  Random pattern score: {random_score:.3f}")
 
     print("PASSED: First token score works!")
-    return True
 
 
 def test_attention_pattern_detector():
@@ -351,7 +331,6 @@ def test_attention_pattern_detector():
     assert "first_token" in types, "Should classify as first_token"
 
     print("PASSED: AttentionPatternDetector works!")
-    return True
 
 
 def test_detect_head_types():
@@ -381,7 +360,6 @@ def test_detect_head_types():
     assert total_heads > 0, "Should classify at least some heads"
 
     print("PASSED: detect_head_types works!")
-    return True
 
 
 def test_visualization_config():
@@ -402,9 +380,7 @@ def test_visualization_config():
 
     # Custom config
     custom_config = AttentionVisualizationConfig(
-        colorscale="Viridis",
-        mask_upper_tri=False,
-        backend="matplotlib"
+        colorscale="Viridis", mask_upper_tri=False, backend="matplotlib"
     )
 
     assert custom_config.colorscale == "Viridis"
@@ -412,7 +388,6 @@ def test_visualization_config():
     assert custom_config.backend == "matplotlib"
 
     print("PASSED: AttentionVisualizationConfig works!")
-    return True
 
 
 if __name__ == "__main__":
@@ -447,6 +422,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 

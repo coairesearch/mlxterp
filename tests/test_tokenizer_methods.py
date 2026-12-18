@@ -10,12 +10,12 @@ import mlx.core as mx
 def test_tokenizer_methods():
     """Test all tokenizer methods"""
     print("Loading model...")
-    base_model, tokenizer = load('mlx-community/Llama-3.2-1B-Instruct-4bit')
+    base_model, tokenizer = load("mlx-community/Llama-3.2-1B-Instruct-4bit")
     model = InterpretableModel(base_model, tokenizer=tokenizer)
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("Testing Tokenizer Methods")
-    print("="*60)
+    print("=" * 60)
 
     # Test encode
     print("\n1. Testing encode()...")
@@ -25,7 +25,7 @@ def test_tokenizer_methods():
     print(f"   Tokens: {tokens}")
     assert isinstance(tokens, list), "encode() should return a list"
     assert len(tokens) > 0, "encode() should return non-empty list"
-    print("   ✅ encode() works")
+    print("   encode() works")
 
     # Test decode
     print("\n2. Testing decode()...")
@@ -34,7 +34,7 @@ def test_tokenizer_methods():
     print(f"   Decoded: '{decoded}'")
     assert isinstance(decoded, str), "decode() should return a string"
     assert "Hello" in decoded, "Decoded text should contain 'Hello'"
-    print("   ✅ decode() works")
+    print("   decode() works")
 
     # Test decode with mx.array
     print("\n3. Testing decode() with mx.array...")
@@ -43,7 +43,7 @@ def test_tokenizer_methods():
     print(f"   mx.array({tokens})")
     print(f"   Decoded: '{decoded_from_array}'")
     assert decoded == decoded_from_array, "Should work with both list and mx.array"
-    print("   ✅ decode() works with mx.array")
+    print("   decode() works with mx.array")
 
     # Test encode_batch
     print("\n4. Testing encode_batch()...")
@@ -54,7 +54,7 @@ def test_tokenizer_methods():
         print(f"   [{i}] {toks}")
     assert len(token_lists) == 3, "Should return 3 token lists"
     assert all(isinstance(t, list) for t in token_lists), "Each should be a list"
-    print("   ✅ encode_batch() works")
+    print("   encode_batch() works")
 
     # Test token_to_str
     print("\n5. Testing token_to_str()...")
@@ -63,36 +63,35 @@ def test_tokenizer_methods():
     print(f"   Token ID: {token_id}")
     print(f"   Token string: '{token_str}'")
     assert isinstance(token_str, str), "token_to_str() should return a string"
-    print("   ✅ token_to_str() works")
+    print("   token_to_str() works")
 
     # Test vocab_size
     print("\n6. Testing vocab_size property...")
     vocab_size = model.vocab_size
     print(f"   Vocabulary size: {vocab_size}")
     assert vocab_size > 0, "Vocab size should be positive"
-    print("   ✅ vocab_size works")
+    print("   vocab_size works")
 
     # Test tokenizer attribute
     print("\n7. Testing direct tokenizer access...")
     assert model.tokenizer is not None, "Tokenizer should be accessible"
     assert model.tokenizer is tokenizer, "Should be same as original tokenizer"
-    print("   ✅ Direct tokenizer access works")
+    print("   Direct tokenizer access works")
 
-    print("\n" + "="*60)
-    print("✅ ALL TOKENIZER METHODS WORK!")
-    print("="*60)
-
-    return True
+    print("\n" + "=" * 60)
+    print("ALL TOKENIZER METHODS WORK!")
+    print("=" * 60)
 
 
 def test_tokenizer_with_tracing():
     """Test using tokenizer methods with tracing"""
-    print("\n\n" + "="*60)
+    print("\n\n" + "=" * 60)
     print("Testing Tokenizer Methods with Tracing")
-    print("="*60)
+    print("=" * 60)
 
     from mlx_lm import load
-    base_model, tokenizer = load('mlx-community/Llama-3.2-1B-Instruct-4bit')
+
+    base_model, tokenizer = load("mlx-community/Llama-3.2-1B-Instruct-4bit")
     model = InterpretableModel(base_model, tokenizer=tokenizer)
 
     # Use tokenizer to analyze specific token positions
@@ -107,7 +106,7 @@ def test_tokenizer_with_tracing():
 
     # Trace and get activation at "France" position
     with model.trace(text) as trace:
-        layer_5_out = trace.activations['model.model.layers.5']
+        layer_5_out = trace.activations["model.model.layers.5"]
 
     # Find "France" token
     france_pos = None
@@ -120,11 +119,9 @@ def test_tokenizer_with_tracing():
     if france_pos is not None:
         france_activation = layer_5_out[0, france_pos, :]
         print(f"Activation at 'France': {france_activation.shape}")
-        print("✅ Successfully extracted token-specific activation!")
+        print("Successfully extracted token-specific activation!")
 
-    print("="*60)
-
-    return True
+    print("=" * 60)
 
 
 if __name__ == "__main__":

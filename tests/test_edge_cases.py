@@ -42,7 +42,6 @@ def test_single_token_input():
         assert not mx.any(mx.isinf(output)), f"Inf in output for '{text}'"
 
     print("PASSED: Single token inputs handled correctly!")
-    return True
 
 
 def test_very_long_input():
@@ -71,7 +70,6 @@ def test_very_long_input():
     assert output.shape[1] == len(tokens), f"Output seq length mismatch"
 
     print("PASSED: Very long input handled correctly!")
-    return True
 
 
 def test_special_characters():
@@ -115,7 +113,6 @@ def test_special_characters():
 
     assert all_passed, "Some special character inputs failed"
     print("PASSED: Special characters handled correctly!")
-    return True
 
 
 def test_empty_interventions():
@@ -147,7 +144,6 @@ def test_empty_interventions():
     assert float(diff) < 1e-10, "Empty interventions changed output"
 
     print("PASSED: Empty interventions produce identical output!")
-    return True
 
 
 def test_whitespace_only_input():
@@ -172,10 +168,11 @@ def test_whitespace_only_input():
             with model.trace(text):
                 output = model.output.save()
             mx.eval(output)
-            print(f"  Whitespace ({len(text)} chars): {len(tokens)} tokens, output shape={output.shape}")
+            print(
+                f"  Whitespace ({len(text)} chars): {len(tokens)} tokens, output shape={output.shape}"
+            )
 
     print("PASSED: Whitespace input handled!")
-    return True
 
 
 def test_repeated_traces():
@@ -211,7 +208,6 @@ def test_repeated_traces():
 
     assert all_same, "Repeated traces produced different outputs"
     print("PASSED: Repeated traces are consistent!")
-    return True
 
 
 def test_alternating_interventions():
@@ -252,7 +248,6 @@ def test_alternating_interventions():
 
     print("  All non-intervention runs matched baseline")
     print("PASSED: Alternating interventions work correctly!")
-    return True
 
 
 def test_numeric_input_handling():
@@ -283,7 +278,6 @@ def test_numeric_input_handling():
         print(f"  '{text}': OK")
 
     print("PASSED: Numeric inputs handled correctly!")
-    return True
 
 
 def test_mixed_case_input():
@@ -317,7 +311,6 @@ def test_mixed_case_input():
         assert not mx.any(mx.isinf(output)), f"Inf for input {i}"
 
     print("PASSED: Mixed case inputs handled correctly!")
-    return True
 
 
 if __name__ == "__main__":
@@ -349,6 +342,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 

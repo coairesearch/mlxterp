@@ -56,11 +56,43 @@ results = model.activation_patching(
 ```
 
 **Deliverables**:
-- [ ] `model.activation_patching()` method on InterpretableModel
-- [ ] Support for component types: `resid_post`, `resid_pre`, `attn`, `mlp`, `attn_head`
-- [ ] Position-level and layer-level patching
-- [ ] Built-in metrics: `logit_diff`, `kl_divergence`, `cross_entropy_diff`
-- [ ] Patching result heatmap visualization (layer x position matrix)
+- [x] `model.activation_patching()` method on InterpretableModel — already
+  existed for layer-level; now extended with position-level support and
+  built-in causal metrics
+- [ ] Support for component types: `resid_post`, `resid_pre`, `attn`, `mlp`,
+  `attn_head` — `mlp`, `self_attn`, `output` work today; `resid_pre`,
+  `resid_post`, `attn_head` deferred (need component-level architectural
+  introspection)
+- [x] Position-level and layer-level patching — `positions=None` (default)
+  keeps the layer-only Dict[int, float] return; `positions=[...]` or
+  `'all'` returns a `(n_layers, n_positions)` numpy matrix. Implemented
+  via the new `interventions.replace_at_positions()` helper which
+  overwrites only specified token positions in an activation
+- [x] Built-in metrics: `logit_diff`, `kl_divergence` (`cross_entropy_diff` was dropped: it equals KL)
+  — plus the original `l2`, `cosine`, `mse`. `logit_diff` requires
+  `clean_target` / `corrupted_target` keyword args; the other two work on
+  full distributions
+- [x] Patching result heatmap visualization (layer × position matrix) —
+  `plot=True` renders a symmetric-scale RdBu_r heatmap with positions on
+  the x-axis and layers on the y-axis
+
+Implementation: `mlxterp/analysis.py` `activation_patching()` method
+extended with `positions`, `clean_target`, `corrupted_target` kwargs;
+new private `_activation_patching_matrix()` and `_plot_patching_matrix()`
+methods. New `interventions.replace_at_positions()` helper in
+`mlxterp/core/intervention.py`.
+
+Tests: `tests/test_activation_patching_positions.py` — on tiny Llama and
+GPT-2 models, the matrix equals the same patch written inside a trace
+(layer, MLP and attention outputs; `l2`, `logit_diff`, `kl_divergence`);
+plus the dict return without `positions`, length and position checks,
+NaN for layers that are not found (kept out of the heatmap's colour
+scale), and `replace_at_positions` with unsorted, repeated and negative
+positions.
+
+Example: `examples/activation_patching_positions.py` — Paris/London
+canonical task with `logit_diff` metric returning the full
+(layers × positions) matrix.
 
 **Reference**: TransformerLens `patching` module, pyvene interchange interventions
 
@@ -156,11 +188,11 @@ attr = model.attribution_patching(
 - [x] Gradient computation through MLX (`mx.grad`) — uses the standard adjoint trick: add a zero-tensor perturbation at each layer's output, take grad of metric w.r.t. the perturbation; this yields ∂metric/∂activation in the natural forward without decoupling layers
 - [x] Attribution patching for layers — `model.attribution_patching(clean, corrupted, target_token, foil_token, layers, position)`; one forward + one backward, O(layer_count) speedup vs brute-force
 - [x] Position-aware: defaults to `position=-1` (last-token attribution) which matches the canonical next-token logit-diff formulation; `position=None` sums over all positions
-- [x] Validation against brute-force patching: Spearman rank correlation 0.729 vs same-component last-position brute-force on Llama-3.2-1B-Instruct-4bit (Paris/London factual recall); per-layer values agree closely (e.g. layer 4: -1.29 vs -1.20; layer 15: 2.37 vs 2.46), 5x wall-clock speedup at 16 layers (scales linearly)
+- [x] Validation: attribution equals the central finite difference on tiny models of five architectures; `examples/attribution_patching.py` compares it with last-position brute-force patching on Llama-3.2-1B-Instruct-4bit (Spearman 0.95 on one prompt pair). Prompts of 8 tokens or fewer raise an error with MLX 0.32.4 on Metal
 - [ ] Per-head, per-MLP, per-attention-component attribution — extends the same machinery to finer hook points; deferred follow-up
 - [ ] Integrated visualization (heatmap of attributions) — current return is `dict[layer_idx, float]`; heatmap renderer ships with `activation_patching` already and will be shared
 
-Implementation: `AnalysisMixin.attribution_patching()` in `mlxterp/analysis.py`. Tests: `tests/test_attribution_patching.py` (4 contract tests). Validation script: `examples/attribution_patching.py`.
+Implementation: `AnalysisMixin.attribution_patching()` in `mlxterp/analysis.py`. Tests: `tests/test_attribution_patching.py`. Validation script: `examples/attribution_patching.py`.
 
 **Reference**: Neel Nanda's attribution patching, Relevance Patching (RelP)
 

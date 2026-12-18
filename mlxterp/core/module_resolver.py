@@ -9,6 +9,13 @@ import mlx.nn as nn
 from typing import Optional, Tuple, Any
 import warnings
 
+# names under which transformer blocks hold their attention and MLP modules,
+# in the order they are tried. ``self_attn`` and ``mlp`` are the standardized
+# (nnterp) names; the others are aliases found in mlx-lm and other models.
+ATTENTION_NAMES = ("self_attn", "attn", "self_attention", "attention", "norm_attn_norm")
+MLP_NAMES = ("mlp", "feed_forward", "ffn", "block_sparse_moe")
+STANDARD_ALIASES = {"self_attn": ATTENTION_NAMES, "mlp": MLP_NAMES}
+
 
 class ModuleResolver:
     """
@@ -30,33 +37,33 @@ class ModuleResolver:
 
     # Fallback chains for different components
     EMBEDDING_PATHS = [
-        "model.embed_tokens",       # mlx-lm single-wrapped
-        "model.model.embed_tokens", # mlx-lm double-wrapped
-        "embed_tokens",             # direct
-        "tok_embeddings",           # some Llama implementations
-        "wte",                      # GPT-2 style (direct)
-        "model.wte",                # GPT-2 single-wrapped
-        "model.model.wte",          # GPT-2 double-wrapped
-        "embeddings.word_embeddings", # BERT style
-        "transformer.wte",          # GPT with transformer wrapper
+        "model.embed_tokens",  # mlx-lm single-wrapped
+        "model.model.embed_tokens",  # mlx-lm double-wrapped
+        "embed_tokens",  # direct
+        "tok_embeddings",  # some Llama implementations
+        "wte",  # GPT-2 style (direct)
+        "model.wte",  # GPT-2 single-wrapped
+        "model.model.wte",  # GPT-2 double-wrapped
+        "embeddings.word_embeddings",  # BERT style
+        "transformer.wte",  # GPT with transformer wrapper
     ]
 
     NORM_PATHS = [
-        "model.norm",               # mlx-lm single-wrapped
-        "model.model.norm",         # mlx-lm double-wrapped
-        "norm",                     # direct
-        "ln_f",                     # GPT-2 style
-        "model.ln_f",               # GPT-2 with model wrapper
-        "transformer.ln_f",         # GPT with transformer wrapper
-        "final_layer_norm",         # Some models
+        "model.norm",  # mlx-lm single-wrapped
+        "model.model.norm",  # mlx-lm double-wrapped
+        "norm",  # direct
+        "ln_f",  # GPT-2 style
+        "model.ln_f",  # GPT-2 with model wrapper
+        "transformer.ln_f",  # GPT with transformer wrapper
+        "final_layer_norm",  # Some models
     ]
 
     LM_HEAD_PATHS = [
-        "lm_head",                  # Standard location
-        "model.lm_head",            # With model wrapper
-        "model.model.lm_head",      # mlx-lm double-wrapped
-        "output",                   # Some Llama implementations
-        "head",                     # Alternative naming
+        "lm_head",  # Standard location
+        "model.lm_head",  # With model wrapper
+        "model.model.lm_head",  # mlx-lm double-wrapped
+        "output",  # Some Llama implementations
+        "head",  # Alternative naming
     ]
 
     def __init__(
@@ -97,8 +104,11 @@ class ModuleResolver:
         """
         try:
             obj = self.model
-            for part in path.split('.'):
-                obj = getattr(obj, part)
+            for part in path.split("."):
+                # look through tracing wrappers, so a resolution made while a
+                # trace is active never caches a wrapper of that trace
+                child = getattr(obj, part)
+                obj = getattr(child, "_wrapped_layer", child)
             return obj
         except AttributeError:
             return None
@@ -148,11 +158,7 @@ class ModuleResolver:
         if self._embedding_cache is not None:
             return self._embedding_cache[0]
 
-        module, path = self._find_module(
-            self._embedding_path,
-            self.EMBEDDING_PATHS,
-            "embedding"
-        )
+        module, path = self._find_module(self._embedding_path, self.EMBEDDING_PATHS, "embedding")
 
         if module is not None:
             self._embedding_cache = (module, path)
@@ -175,11 +181,7 @@ class ModuleResolver:
         if self._norm_cache is not None:
             return self._norm_cache[0]
 
-        module, path = self._find_module(
-            self._norm_path,
-            self.NORM_PATHS,
-            "final_norm"
-        )
+        module, path = self._find_module(self._norm_path, self.NORM_PATHS, "final_norm")
 
         if module is not None:
             self._norm_cache = (module, path)
@@ -222,11 +224,7 @@ class ModuleResolver:
             return self._lm_head_cache
 
         # First try to find explicit lm_head
-        module, path = self._find_module(
-            self._lm_head_path,
-            self.LM_HEAD_PATHS,
-            "lm_head"
-        )
+        module, path = self._find_module(self._lm_head_path, self.LM_HEAD_PATHS, "lm_head")
 
         if module is not None:
             self._lm_head_cache = (module, path, False)
@@ -326,12 +324,12 @@ def find_layer_key_pattern(
     patterns = [
         # Llama/Mistral style
         f"model.model.layers.{layer_idx}{suffix}",  # mlx-lm double-wrapped
-        f"model.layers.{layer_idx}{suffix}",        # mlx-lm single-wrapped
-        f"layers.{layer_idx}{suffix}",              # direct
+        f"model.layers.{layer_idx}{suffix}",  # mlx-lm single-wrapped
+        f"layers.{layer_idx}{suffix}",  # direct
         # GPT-2 style
-        f"model.model.h.{layer_idx}{suffix}",       # GPT-2 double-wrapped
-        f"model.h.{layer_idx}{suffix}",             # GPT-2 single-wrapped
-        f"h.{layer_idx}{suffix}",                   # GPT-2 direct
+        f"model.model.h.{layer_idx}{suffix}",  # GPT-2 double-wrapped
+        f"model.h.{layer_idx}{suffix}",  # GPT-2 single-wrapped
+        f"h.{layer_idx}{suffix}",  # GPT-2 direct
     ]
 
     for pattern in patterns:
@@ -342,7 +340,7 @@ def find_layer_key_pattern(
     # This handles deeply nested wrappers (model.model.model.layers.0, etc.)
     target_suffixes = [
         f"layers.{layer_idx}{suffix}",  # Llama-style
-        f"h.{layer_idx}{suffix}",       # GPT-2 style
+        f"h.{layer_idx}{suffix}",  # GPT-2 style
     ]
 
     for key in activations:

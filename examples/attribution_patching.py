@@ -6,16 +6,18 @@ measure metric" loop. So we don't expect identical numbers, but we do
 expect the layer rankings to correlate.
 
 This script:
-  1. Picks a small factual-recall pair: "Paris is the capital of France"
-     vs "London is the capital of France".
-  2. Runs full activation_patching across all layers (slow path).
+  1. Picks a small factual-recall pair: "Here is a simple fact: Paris is
+     the capital of France" vs the same with "London". The prefix makes
+     the prompts longer than 8 tokens, which MLX 0.32.4 on Metal needs
+     for the gradient of its fused attention.
+  2. Patches the last position of each layer's output from the clean
+     into the corrupted run, one forward pass per layer (slow path).
   3. Runs attribution_patching across all layers (gradient path, fast).
   4. Reports both, plus the Spearman rank correlation between them.
 
 On Llama-3.2-1B-Instruct-4bit you should expect a clearly positive
-correlation — early layers near zero, mid/late layers showing the
-factual-recall signal in both methods, with attribution patching
-finishing in a fraction of the wall-clock time of brute force.
+correlation (0.95 for this pair with MLX 0.32.4), with attribution
+patching finishing in a fraction of the wall-clock time of brute force.
 """
 
 from __future__ import annotations
@@ -32,8 +34,9 @@ from mlxterp import InterpretableModel
 
 
 MODEL = "mlx-community/Llama-3.2-1B-Instruct-4bit"
-CLEAN = "Paris is the capital of France"
-CORRUPTED = "London is the capital of France"
+# longer than 8 tokens: MLX 0.32.4 has no gradient for its fused attention on shorter prompts
+CLEAN = "Here is a simple fact: Paris is the capital of France"
+CORRUPTED = "Here is a simple fact: London is the capital of France"
 
 
 def spearman(xs, ys):
