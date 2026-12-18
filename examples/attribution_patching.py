@@ -28,10 +28,9 @@ import warnings
 warnings.filterwarnings("ignore", message=r".*LibreSSL.*", module="urllib3.*")
 warnings.filterwarnings("ignore", message=r".*head_dim.*", module=".*")
 
-import mlx.core as mx
-from mlx_lm import load
-from mlxterp import InterpretableModel
-
+import mlx.core as mx  # noqa: E402
+from mlx_lm import load  # noqa: E402
+from mlxterp import InterpretableModel  # noqa: E402
 
 MODEL = "mlx-community/Llama-3.2-1B-Instruct-4bit"
 # longer than 8 tokens: MLX 0.32.4 has no gradient for its fused attention on shorter prompts
@@ -80,8 +79,6 @@ def main():
     #    activation_patching uses an L2-recovery metric and saturates
     #    at 100% when patching the full residual; using logit_diff
     #    gives a real per-layer signal.)
-    from mlxterp import interventions as iv
-
     target_ids = tok.encode(" Paris", add_special_tokens=False)
     foil_ids = tok.encode(" London", add_special_tokens=False)
     if tok.bos_token_id is not None:

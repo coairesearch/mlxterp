@@ -1485,8 +1485,6 @@ class AnalysisMixin:
             >>> top = sorted(attr.items(), key=lambda kv: -abs(kv[1]))[:3]
             >>> # → layers carrying the factual-recall signal
         """
-        from . import interventions as iv
-
         if component != "output":
             raise NotImplementedError(
                 f"attribution_patching currently supports component='output' "
@@ -1497,9 +1495,7 @@ class AnalysisMixin:
         # Tokenize-and-length-check up front. Position alignment is not
         # optional for first-order attribution.
         if self.tokenizer is None:
-            raise ValueError(
-                "attribution_patching requires a tokenizer on the model."
-            )
+            raise ValueError("attribution_patching requires a tokenizer on the model.")
         clean_ids = self.tokenizer.encode(clean_text)
         corrupted_ids = self.tokenizer.encode(corrupted_text)
         if len(clean_ids) != len(corrupted_ids):
@@ -1551,14 +1547,15 @@ class AnalysisMixin:
         if not layers:
             raise ValueError("attribution_patching needs at least one layer")
 
-        path_patterns_for = lambda i: [
-            f"model.model.layers.{i}",
-            f"model.layers.{i}",
-            f"layers.{i}",
-            f"model.model.h.{i}",
-            f"model.h.{i}",
-            f"h.{i}",
-        ]
+        def path_patterns_for(i):
+            return [
+                f"model.model.layers.{i}",
+                f"model.layers.{i}",
+                f"layers.{i}",
+                f"model.model.h.{i}",
+                f"model.h.{i}",
+                f"h.{i}",
+            ]
 
         # Step 1: capture clean and corrupted activations at the target
         # layers.
@@ -1604,9 +1601,7 @@ class AnalysisMixin:
                 return p[6:]
             return p
 
-        intervention_keys = {
-            i: _strip_prefix(corrupted_acts_savers[i][0]) for i in active_layers
-        }
+        intervention_keys = {i: _strip_prefix(corrupted_acts_savers[i][0]) for i in active_layers}
 
         # Step 2: define metric using the "zero-perturbation" adjoint
         # trick. Replacing each layer's output with a free variable
@@ -1634,6 +1629,7 @@ class AnalysisMixin:
                 def make_add(p_):
                     def _add(x):
                         return x + p_
+
                     return _add
 
                 interventions[intervention_keys[i]] = make_add(p)
