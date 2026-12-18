@@ -149,6 +149,75 @@ def replace_with(
     return _replace
 
 
+def replace_at_positions(
+    value: mx.array,
+    positions: Union[int, list, tuple, range],
+) -> Callable[[mx.array], mx.array]:
+    """
+    Replace an activation only at specific token positions.
+
+    The activation has shape (batch, seq_len, ...). This intervention
+    leaves all positions intact except those listed in ``positions``,
+    where it copies values from ``value``. ``value`` must have the
+    same shape as the activation it's replacing on (the runtime
+    intervention shape).
+
+    Used for position-level activation patching: instead of replacing
+    a whole layer's activation with a clean run's activation, replace
+    only the activation at the position(s) you're testing.
+
+    Args:
+        value: Source array. Must have the same shape as the activation
+            being intervened on. Typically the captured clean-run
+            activation at the same layer.
+        positions: One or more token positions to overwrite. Negative positions count from
+            the end; positions out of range raise ``IndexError`` when the intervention runs.
+
+    Returns:
+        Intervention function suitable for ``interventions={...}``.
+
+    Example:
+        >>> # Capture clean activation at layer 5
+        >>> with model.trace(clean_text) as t:
+        ...     clean_l5 = t.activations['model.model.layers.5']
+        >>>
+        >>> # Patch only token position 3 from clean into corrupted
+        >>> with model.trace(corrupted_text, interventions={
+        ...     "layers.5": replace_at_positions(clean_l5, positions=3)
+        ... }):
+        ...     out = model.output.save()
+
+    Notes:
+        Operates in MLX without an in-place mutation. We construct a
+        boolean mask and use mx.where so the result is a new array.
+    """
+    if isinstance(positions, int):
+        positions_list = [positions]
+    else:
+        positions_list = [int(p) for p in positions]
+
+    def _replace_at_positions(activation: mx.array) -> mx.array:
+        if activation.ndim < 2:
+            return activation
+        seq_len = activation.shape[-2]
+        # negative positions count from the end; anything else out of range is an error, not a
+        # silent no-op (a patch that touches nothing looks like "no effect")
+        resolved = []
+        for p in positions_list:
+            q = p + seq_len if p < 0 else p
+            if not 0 <= q < seq_len:
+                raise IndexError(f"position {p} is out of range for sequence length {seq_len}")
+            resolved.append(q)
+        # one boolean mask over the sequence axis: order and duplicates in ``positions`` do not
+        # matter and the shape of the activation is kept
+        mask = mx.zeros((seq_len,), dtype=mx.bool_)
+        mask[mx.array(resolved)] = True
+        mask = mask.reshape((seq_len, 1))
+        return mx.where(mask, value.astype(activation.dtype), activation)
+
+    return _replace_at_positions
+
+
 def clamp(min_val: float = None, max_val: float = None) -> Callable[[mx.array], mx.array]:
     """
     Clamp activation values to a range.
