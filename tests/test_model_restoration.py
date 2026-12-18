@@ -45,7 +45,6 @@ def test_model_unchanged_after_trace():
     assert float(diff) < 1e-10, f"Model changed after tracing: diff={float(diff)}"
 
     print("PASSED: Model unchanged after tracing!")
-    return True
 
 
 def test_model_unchanged_after_interventions():
@@ -85,7 +84,6 @@ def test_model_unchanged_after_interventions():
     assert float(diff) < 1e-10, f"Model changed after interventions: diff={float(diff)}"
 
     print("PASSED: Model unchanged after interventions!")
-    return True
 
 
 def test_model_unchanged_after_activation_saving():
@@ -122,7 +120,6 @@ def test_model_unchanged_after_activation_saving():
     assert float(diff) < 1e-10, f"Model changed after activation saving: diff={float(diff)}"
 
     print("PASSED: Model unchanged after activation saving!")
-    return True
 
 
 def test_sequential_operations_dont_leak():
@@ -165,7 +162,6 @@ def test_sequential_operations_dont_leak():
     assert float(diff) < 1e-10, f"Operations leaked state: diff={float(diff)}"
 
     print("PASSED: Sequential operations don't leak!")
-    return True
 
 
 def test_intervention_is_temporary():
@@ -206,7 +202,6 @@ def test_intervention_is_temporary():
     assert float(diff_after) < 1e-10, "Intervention leaked to subsequent trace"
 
     print("PASSED: Interventions are temporary!")
-    return True
 
 
 def test_different_prompts_dont_interfere():
@@ -255,7 +250,6 @@ def test_different_prompts_dont_interfere():
 
     assert all_match, "Some prompts don't match baseline"
     print("PASSED: Different prompts don't interfere!")
-    return True
 
 
 if __name__ == "__main__":
@@ -284,6 +278,7 @@ if __name__ == "__main__":
             print(f"FAILED: {test.__name__}")
             print(f"  Error: {e}")
             import traceback
+
             traceback.print_exc()
             failed += 1
 

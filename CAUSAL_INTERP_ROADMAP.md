@@ -68,7 +68,7 @@ results = model.activation_patching(
   `'all'` returns a `(n_layers, n_positions)` numpy matrix. Implemented
   via the new `interventions.replace_at_positions()` helper which
   overwrites only specified token positions in an activation
-- [x] Built-in metrics: `logit_diff`, `kl_divergence`, `cross_entropy_diff`
+- [x] Built-in metrics: `logit_diff`, `kl_divergence` (`cross_entropy_diff` was dropped: it equals KL)
   — plus the original `l2`, `cosine`, `mse`. `logit_diff` requires
   `clean_target` / `corrupted_target` keyword args; the other two work on
   full distributions
@@ -82,9 +82,13 @@ new private `_activation_patching_matrix()` and `_plot_patching_matrix()`
 methods. New `interventions.replace_at_positions()` helper in
 `mlxterp/core/intervention.py`.
 
-Tests: `tests/test_activation_patching_positions.py` — backwards-compat,
-matrix shape, length-mismatch validation, replace_at_positions unit
-test, logit_diff and kl_divergence metric smoke.
+Tests: `tests/test_activation_patching_positions.py` — on tiny Llama and
+GPT-2 models, the matrix equals the same patch written inside a trace
+(layer, MLP and attention outputs; `l2`, `logit_diff`, `kl_divergence`);
+plus the dict return without `positions`, length and position checks,
+NaN for layers that are not found (kept out of the heatmap's colour
+scale), and `replace_at_positions` with unsorted, repeated and negative
+positions.
 
 Example: `examples/activation_patching_positions.py` — Paris/London
 canonical task with `logit_diff` metric returning the full

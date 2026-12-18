@@ -15,7 +15,6 @@ from __future__ import annotations
 from mlx_lm import load
 from mlxterp import InterpretableModel
 
-
 MODEL_NAME = "mlx-community/Llama-3.2-1B-Instruct-4bit"
 
 

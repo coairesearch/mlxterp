@@ -17,6 +17,8 @@ Example:
     >>> attention_from_trace(trace, tokens, layers=[0, 5, 10])
 """
 
+import warnings
+
 import mlx.core as mx
 import numpy as np
 from typing import List, Dict, Any, Optional, Union, Tuple
@@ -71,9 +73,11 @@ def get_attention_patterns(
         layer_set = set()
         for key in trace.activations.keys():
             if ".attention_weights" in key:
-                # Extract layer number from key like "model.model.layers.5.self_attn.attention_weights"
+                # extract layer number from key like
+                # "model.model.layers.5.self_attn.attention_weights"
                 import re
-                match = re.search(r'layers\.(\d+)', key)
+
+                match = re.search(r"layers\.(\d+)", key)
                 if match:
                     layer_set.add(int(match.group(1)))
         layers = sorted(layer_set)
@@ -99,9 +103,36 @@ def get_attention_patterns(
 
         weights = trace.activations[key]
         mx.eval(weights)
+        _warn_if_unfaithful(trace, key, weights)
         patterns[layer_idx] = np.array(weights)
 
     return patterns
+
+
+# relative error above which reconstructed weights are reported as unfaithful.
+# recombining faithful weights reproduces the attention output up to rounding;
+# unsupported attention variants give errors of order 0.1-1.
+_FAITHFULNESS_TOLERANCE = {mx.float32: 1e-3}
+_HALF_PRECISION_TOLERANCE = 5e-2
+
+
+def _warn_if_unfaithful(trace, key: str, weights: mx.array) -> None:
+    """Warn if the weights do not reproduce the attention module's output."""
+    module_name = key[: -len(".attention_weights")]
+    error = getattr(trace, "attention_weight_errors", {}).get(module_name)
+    if error is None:
+        return
+    error = float(error)
+    # rounding in the recombination follows the model's precision, not the weights'
+    output = trace.activations.get(module_name)
+    model_dtype = output.dtype if isinstance(output, mx.array) else weights.dtype
+    tolerance = _FAITHFULNESS_TOLERANCE.get(model_dtype, _HALF_PRECISION_TOLERANCE)
+    if not error <= tolerance:
+        warnings.warn(
+            f"Attention weights for {module_name} do not reproduce the module's output "
+            f"(relative error {error:.2e} > {tolerance:.0e}); this attention variant is "
+            "probably not supported and the weights should not be interpreted."
+        )
 
 
 def attention_heatmap(
@@ -252,6 +283,7 @@ def _detect_backend() -> str:
     # Try CircuitsVis first
     try:
         import circuitsvis
+
         return "circuitsvis"
     except ImportError:
         pass
@@ -259,6 +291,7 @@ def _detect_backend() -> str:
     # Try Plotly
     try:
         import plotly
+
         return "plotly"
     except ImportError:
         pass
@@ -279,14 +312,16 @@ def _heatmap_plotly(
     except ImportError:
         raise ImportError("Plotly not installed. Install with: pip install plotly")
 
-    fig = go.Figure(data=go.Heatmap(
-        z=attention,
-        x=tokens,
-        y=tokens,
-        colorscale=config.colorscale,
-        showscale=config.show_colorbar,
-        hoverongaps=False,
-    ))
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=attention,
+            x=tokens,
+            y=tokens,
+            colorscale=config.colorscale,
+            showscale=config.show_colorbar,
+            hoverongaps=False,
+        )
+    )
 
     fig.update_layout(
         title=title or "Attention Pattern",
@@ -320,7 +355,7 @@ def _heatmap_matplotlib(
     # Set ticks
     ax.set_xticks(range(len(tokens)))
     ax.set_yticks(range(len(tokens)))
-    ax.set_xticklabels(tokens, rotation=45, ha='right')
+    ax.set_xticklabels(tokens, rotation=45, ha="right")
     ax.set_yticklabels(tokens)
 
     # Labels
@@ -379,7 +414,8 @@ def _attention_grid_plotly(
             subplot_titles.append(f"{layer_idx}.{head_idx}")
 
     fig = make_subplots(
-        rows=rows, cols=cols,
+        rows=rows,
+        cols=cols,
         subplot_titles=subplot_titles,
         horizontal_spacing=0.05,
         vertical_spacing=0.1,
@@ -405,7 +441,8 @@ def _attention_grid_plotly(
                 showscale=(i == 0),  # Only show colorbar for first
                 hoverongaps=False,
             ),
-            row=row, col=col
+            row=row,
+            col=col,
         )
 
         # Flip y-axis
@@ -481,7 +518,7 @@ def _attention_grid_matplotlib(
         # Only show labels on edge subplots
         if row == rows - 1:
             ax.set_xticks(range(len(tokens)))
-            ax.set_xticklabels(tokens, rotation=45, ha='right', fontsize=6)
+            ax.set_xticklabels(tokens, rotation=45, ha="right", fontsize=6)
         else:
             ax.set_xticks([])
 
@@ -495,7 +532,7 @@ def _attention_grid_matplotlib(
     for i in range(n_heads, rows * cols):
         row = i // cols
         col = i % cols
-        axes[row, col].axis('off')
+        axes[row, col].axis("off")
 
     plt.tight_layout()
     return fig
@@ -512,9 +549,7 @@ def _attention_circuitsvis(
     try:
         import circuitsvis as cv
     except ImportError:
-        raise ImportError(
-            "CircuitsVis not installed. Install with: pip install circuitsvis"
-        )
+        raise ImportError("CircuitsVis not installed. Install with: pip install circuitsvis")
 
     # For CircuitsVis, we need to stack attention patterns
     # Shape expected: (num_heads, seq_len, seq_len)
